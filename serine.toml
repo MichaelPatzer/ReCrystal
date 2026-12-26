@@ -1,0 +1,18 @@
+# Example/Serin/input.txt settings. Extinction matches archived save_*.mas.
+basis = "def2-TZVP"
+functional = "PBE"
+grid = "8 8"
+cycles = 10
+resolution = 0.8
+threshold = 0.0001
+metric = "phi"
+extinction = false
+timeout = 86400
+
+[commands]
+crystal = ["subcry17", "-n", "32", "-q", "ep29th", "crystal"]
+properties = ["subprop17", "-n", "32", "-q", "ep29th", "crystal"]
+shelxl = ["shelxl", "shelx"]
+xdini = ["xdini", "check", "cif", "vm"]
+xdlsm = ["xdlsm", "check"]
+xdgeom = ["xdgeom"]

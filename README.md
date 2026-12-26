@@ -1,3 +1,5 @@
+**Experimental modular XD2024 port** · [Setup, validation and migration](RECRYSTAL.md) · The original scripts and their instructions remain below.
+
 ## ReCrystal is published
 
 IUCrJ (2025). 12, 322–333
