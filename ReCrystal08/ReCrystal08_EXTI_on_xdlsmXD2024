@@ -1,6 +1,39 @@
 from math import *
 import subprocess
 import datetime
+import configparser
+import os
+import shutil
+from pathlib import Path
+
+
+def load_programs():
+    default = Path(__file__).resolve().with_name("paths.ini")
+    config = configparser.ConfigParser(interpolation=None)
+    with open(os.environ.get("RECRYSTAL_PATHS", default)) as stream:
+        config.read_file(stream)
+    programs = {}
+    for key in ("subcry17", "subprop17", "xd_start", "shelxl", "xdini", "xdlsm", "xdgeom"):
+        path = os.path.expanduser(os.path.expandvars(config["programs"][key]))
+        if not path:
+            raise ValueError("Missing program path for " + key)
+        programs[key] = path
+    return programs
+
+
+# Protect files already present before the first external command.
+initial_files = set(Path.cwd().iterdir())
+
+
+def clean_generated(*patterns):
+    for pattern in patterns:
+        for path in Path.cwd().glob(pattern):
+            if path not in initial_files and (path.is_file() or path.is_symlink()):
+                path.unlink()
+
+
+programs = load_programs()
+
 
 time = datetime.datetime.now()
 time_start = datetime.datetime.now()
@@ -37,6 +70,8 @@ print('')
 ################################ START CRYSTAL 17 ######################################
 
 Name = input('Name of CIF File:  ')
+with open(Name) as cif_source:
+    cif_rows = [line.strip() for line in cif_source]
 print('')
 print('###########################################################')
 print('')
@@ -77,12 +112,7 @@ diff.write('Cycle        RMS-shift:  xyz(Angstroem)')
 diff.write('\n--------------------------------------------------')
 diff.write('\n')
 
-file = open(Name)
-tmp = []
-
-for line in file:
-    tmp.append(line.strip())
-file.close()
+tmp = cif_rows
 
 for k in range(1,len(tmp)):
      if '_atom_site_disorder_group' in tmp[k]:
@@ -212,12 +242,7 @@ shift_1_xyz.close()
 
 ################################ PREPARE INPUT FOR CRYSTAL #############################
 
-file = open(Name)
-tmp = []
-
-for line in file:
-    tmp.append(line.strip())
-file.close()
+tmp = cif_rows
 
 f = open("crystal.d12", "a")
 
@@ -297,11 +322,9 @@ f.close()
 
 # Start Crystal-Rechnung ------------------------------------------------------------------------
 
-gain = ['./subcry17 -n ',Nproc,' -q ', queue,' crystal']
-trennzeichen = ''
-pcrystal_command = trennzeichen.join(gain)
-subprocess.call(str(pcrystal_command), shell = True)
-subprocess.call("rm crystal.d12", shell = True)
+pcrystal_command = [programs["subcry17"], "-n", Nproc, "-q", queue, "crystal"]
+subprocess.check_call(pcrystal_command)
+Path("crystal.d12").unlink()
 
 # END Crystal-Rechnung --------------------------------------------------------------------------
 
@@ -325,7 +348,7 @@ print('#    #  #    #         #  ######')
 print('')
 print('###################################################################')
 print('')
-print('HKL-Calculation to d = 0.40 Angstroem via CIF cell parameters')
+print('HKL-Calculation to d = 0.80 Angstroem via CIF cell parameters')
 print('')
 print('###################################################################')
 print('')
@@ -389,64 +412,32 @@ gamma_rad = float(gamma)*(pi/180.0)
 A = sin(alpha_rad)*sin(alpha_rad)
 B = sin(beta_rad)*sin(beta_rad)
 C = sin(gamma_rad)*sin(gamma_rad)
-D = cos(alpha_rad)*cos(alpha_rad)
-E = cos(beta_rad)*cos(beta_rad)
-F = cos(gamma_rad)*cos(gamma_rad)
+# Retain the original operation order, inclusive bounds and l/k/h ordering.
+ab = cos(alpha_rad)*cos(beta_rad)-cos(gamma_rad)
+bc = cos(beta_rad)*cos(gamma_rad)-cos(alpha_rad)
+ac = cos(alpha_rad)*cos(gamma_rad)-cos(beta_rad)
+inv_volume_sq = 1/V
+indices = range(-50, 51)
+h_terms = [(h, (h**2)*b_axis_sq*c_axis_sq*A) for h in indices]
+rows = []
+for l in indices:
+    l_term = (l**2)*a_axis_sq*b_axis_sq*C
+    for k in indices:
+        k_term = (k**2)*a_axis_sq*c_axis_sq*B
+        kl_term = 2*k*l*a_axis_sq*b_axis*c_axis*bc
+        for h, h_term in h_terms:
+            calc = inv_volume_sq * (h_term + k_term + l_term +
+                    2*h*k*a_axis*b_axis*c_axis_sq*ab + kl_term +
+                    2*h*l*a_axis*b_axis_sq*c_axis*ac)
+            if calc > 1.5625 or (h == 0 and k == 0 and l == 0):
+                continue
+            rows.append("%4i %3i %3i" % (h, k, l))
 
-####################################################################################################
-
-j = 50
-i = 50
-m = 50
-
-a = 0
-
-j = int(j)*2 + 1
-i = int(i)*2 + 1
-m = int(m)*2 + 1
-
-for x in range(0,int(m)):
-   for y in range(0,int(i)):
-      for z in range(0,int(j)):
-           h = z-(int(j)-1)/2
-           k = y-(int(i)-1)/2
-           l = x-(int(m)-1)/2
-           h = int(h)
-           k = int(k)
-           l = int(l)
-           calc = (1/V) * ((h**2)*b_axis_sq*c_axis_sq*A + (k**2)*a_axis_sq*c_axis_sq*B + (l**2)*a_axis_sq*b_axis_sq*C + \
-           2*h*k*a_axis*b_axis*c_axis_sq*(cos(alpha_rad)*cos(beta_rad)-cos(gamma_rad)) + \
-           2*k*l*a_axis_sq*b_axis*c_axis*(cos(beta_rad)*cos(gamma_rad)-cos(alpha_rad)) + \
-           2*h*l*a_axis*b_axis_sq*c_axis*(cos(alpha_rad)*cos(gamma_rad)-cos(beta_rad)))
-           if float(calc) > 1.5625:
-              continue
-           if h==0 and k==0 and l==0:
-              continue
-           else:
-              a = a + 1
-
-f.write('\n'+ str(a) + ' ' + '1')
-
-for x in range(0,int(m)):
-   for y in range(0,int(i)):
-      for z in range(0,int(j)):
-           h = z-(int(j)-1)/2
-           k = y-(int(i)-1)/2
-           l = x-(int(m)-1)/2
-           h = int(h)
-           k = int(k)
-           l = int(l)
-           calc = (1/V) * ((h**2)*b_axis_sq*c_axis_sq*A + (k**2)*a_axis_sq*c_axis_sq*B + (l**2)*a_axis_sq*b_axis_sq*C + \
-           2*h*k*a_axis*b_axis*c_axis_sq*(cos(alpha_rad)*cos(beta_rad)-cos(gamma_rad)) + \
-           2*k*l*a_axis_sq*b_axis*c_axis*(cos(beta_rad)*cos(gamma_rad)-cos(alpha_rad)) + \
-           2*h*l*a_axis*b_axis_sq*c_axis*(cos(alpha_rad)*cos(gamma_rad)-cos(beta_rad)))
-           if float(calc) > 1.5625:
-              continue
-           if h==0 and k==0 and l==0:
-              continue
-           else:
-              f.write('\n')
-              f.write("%4i %3i %3i" % (int(h), int(k), int(l)))
+f.write('\n'+ str(len(rows)) + ' ' + '1')
+for row in rows:
+    f.write('\n')
+    f.write(row)
+del rows
 
 f.write('\n' + 'END')
 f.write('\n' + 'END')
@@ -466,12 +457,9 @@ print('')
 print('Calculating Scattering factors...')
 print('')
 
-gain2 = ['./subprop17 -n ',Nproc,' -q ',queue,' crystal']
-trennzeichen2 = ''
-pproperties_command = trennzeichen2.join(gain2)
-
-subprocess.call(str(pproperties_command), shell = True)
-subprocess.call("cp crystal.d3 crystal.d3_save", shell = True)
+pproperties_command = [programs["subprop17"], "-n", Nproc, "-q", queue, "crystal"]
+subprocess.check_call(pproperties_command)
+shutil.copyfile("crystal.d3", "crystal.d3_save")
 
 #  End XFAC Calculation ---------------------------------------------------------------------------
 
@@ -519,12 +507,7 @@ q = open("shelx.ins", "a")
 q.write('TITL CHECK')
 q.write('\n')
 
-file = open(Name)
-tmp = []
-
-for line in file:
-    tmp.append(line.strip())
-file.close()
+tmp = cif_rows
 
 for i in range(1,len(tmp)):
     if '_shelx_res_file' in tmp[i]:
@@ -556,12 +539,12 @@ q.close()
 
 ###################################### Start Multipol-Refinement###################################
 
-subprocess.call("bash /usr/users/patzer/xd_data/xd_start.sh", shell = True)
-subprocess.call("mv check.hkl shelx.hkl", shell = True)
-subprocess.call("/usr/users/patzer/bin/shelxl shelx", shell = True)
-subprocess.call("mv shelx.cif xd.cif", shell = True)
-subprocess.call("mv shelx.fcf xd.fcf", shell = True)
-subprocess.call("/usr/users/patzer/bin/xdini check cif vm", shell = True)
+subprocess.check_call(["bash", programs["xd_start"]])
+os.replace("check.hkl", "shelx.hkl")
+subprocess.check_call([programs["shelxl"], "shelx"])
+os.replace("shelx.cif", "xd.cif")
+os.replace("shelx.fcf", "xd.fcf")
+subprocess.check_call([programs["xdini"], "check", "cif", "vm"])
 
 ################################ Edit xd.mas for refinement #######################################
 
@@ -682,7 +665,7 @@ t.close()
 
 ####################################### Generate Multipolparameters ###################################
 
-subprocess.call("mv xd_new.mas xd.mas", shell = True)
+os.replace("xd_new.mas", "xd.mas")
 
 print('')
 print('')
@@ -709,9 +692,9 @@ print('')
 print('Multipoles - spherical harmonics')
 print('')
 
-subprocess.call("rm shelx* INPUT", shell = True)
-subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
-subprocess.call("mv xd.res xd.inp", shell = True)
+clean_generated('shelx*', 'INPUT')
+subprocess.check_call([programs["xdlsm"], "check"])
+os.replace("xd.res", "xd.inp")
 
 ############################################# NEXT STEP ################################################
 
@@ -770,7 +753,7 @@ for i in range(0,len(tmp)):
 
 t.close()
 
-subprocess.call("mv xd_new.mas xd.mas", shell = True)
+os.replace("xd_new.mas", "xd.mas")
 
 print('')
 print('')
@@ -783,8 +766,8 @@ print('')
 print('Kappa - radial distribution')
 print('')
 
-subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
-subprocess.call("mv xd.res xd.inp", shell = True)
+subprocess.check_call([programs["xdlsm"], "check"])
+os.replace("xd.res", "xd.inp")
 
 ############################################## NEXT STEP ################################################
 
@@ -843,7 +826,7 @@ for i in range(0,len(tmp)):
 
 t.close()
 
-subprocess.call("mv xd_new.mas xd.mas", shell = True)
+os.replace("xd_new.mas", "xd.mas")
 
 print('')
 print('')
@@ -856,12 +839,12 @@ print('')
 print('All Parameters')
 print('')
 
-subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
+subprocess.check_call([programs["xdlsm"], "check"])
 
 ########################################## END OF THEORY PART ###########################################
 
-subprocess.call("mv xd.res theory.res", shell = True)
-subprocess.call("rm xd*", shell = True)
+os.replace("xd.res", "theory.res")
+clean_generated('xd*')
 
 #########################################################################################################
 #################################### PREPARE EXPERIMENTAL XD.HKL ########################################
@@ -871,12 +854,7 @@ q = open("shelx.ins", "a")
 q.write('TITL CHECK')
 q.write('\n')
 
-file = open(Name)
-tmp = []
-
-for line in file:
-    tmp.append(line.strip())
-file.close()
+tmp = cif_rows
 
 for i in range(1,len(tmp)):
     if '_shelx_res_file' in tmp[i]:
@@ -925,17 +903,17 @@ q.close()
 
 ################################# PREPARE EXPERIMENTAL XD.HKL END #################################
 
-subprocess.call("/usr/users/patzer/bin/shelxl shelx", shell = True)
-subprocess.call("mv shelx.cif xd.cif", shell = True)
-subprocess.call("mv shelx.fcf xd.fcf", shell = True)
-subprocess.call("rm shelx*", shell = True)
-subprocess.call("/usr/users/patzer/bin/xdini check cif vm", shell = True)
-subprocess.call("mv xd.hkl experiment.hkl", shell = True)
-subprocess.call("mv xd.mas final.mas", shell = True)
-subprocess.call("rm xd*", shell = True)
-subprocess.call("mv theory.res xd.inp", shell = True)
-subprocess.call("mv final.mas xd.mas", shell = True)
-subprocess.call("mv experiment.hkl xd.hkl", shell = True)
+subprocess.check_call([programs["shelxl"], "shelx"])
+os.replace("shelx.cif", "xd.cif")
+os.replace("shelx.fcf", "xd.fcf")
+clean_generated('shelx*')
+subprocess.check_call([programs["xdini"], "check", "cif", "vm"])
+os.replace("xd.hkl", "experiment.hkl")
+os.replace("xd.mas", "final.mas")
+clean_generated('xd*')
+os.replace("theory.res", "xd.inp")
+os.replace("final.mas", "xd.mas")
+os.replace("experiment.hkl", "xd.hkl")
 
 ########################################## SOME CODE STUFF ######################################
 
@@ -1065,10 +1043,10 @@ print('')
 print('')
 
 
-subprocess.call("mv xd_new.mas xd.mas", shell = True)
-subprocess.call("cp xd.mas save_1.mas", shell = True)
-subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
-subprocess.call("mv xd.res xd.inp", shell = True)
+os.replace("xd_new.mas", "xd.mas")
+shutil.copyfile("xd.mas", "save_1.mas")
+subprocess.check_call([programs["xdlsm"], "check"])
+os.replace("xd.res", "xd.inp")
 
 ####################################### NEXT STEP ##########################################
 
@@ -1138,10 +1116,10 @@ print('')
 print('')
 
 
-subprocess.call("mv xd_new.mas xd.mas", shell = True)
-subprocess.call("cp xd.mas save_2.mas", shell = True)
-subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
-subprocess.call("mv xd.res xd.inp", shell = True)
+os.replace("xd_new.mas", "xd.mas")
+shutil.copyfile("xd.mas", "save_2.mas")
+subprocess.check_call([programs["xdlsm"], "check"])
+os.replace("xd.res", "xd.inp")
 
 ##################################### NEXT STEP ############################################
 
@@ -1211,9 +1189,9 @@ print('')
 print('')
 
 
-subprocess.call("mv xd_new.mas xd.mas", shell = True)
-subprocess.call("cp xd.mas save_3.mas", shell = True)
-subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
+os.replace("xd_new.mas", "xd.mas")
+shutil.copyfile("xd.mas", "save_3.mas")
+subprocess.check_call([programs["xdlsm"], "check"])
 
 
 #################################### DOKUMENTATION #########################################
@@ -1222,7 +1200,6 @@ atomnumber = atom
 
 out = open("ReCryst.out", "a")
 trj = open("ReCryst_trj.xyz", "a")
-diff = open("ReCryst_convergence.log", "a")
 save_1 = open("save_1.xyz", "a") 
 
 #################################### CONVERGENCE LOG #######################################
@@ -1313,7 +1290,7 @@ save_1.close()
 
 #################################### ANALYSE SHIFTS XYZ FRAC #############################
 
-subprocess.call("/usr/users/patzer/bin/xdgeom", shell = True)
+subprocess.check_call([programs["xdgeom"]])
 
 file = open("xd_geo.cif")
 tmp = []
@@ -1402,6 +1379,7 @@ for n in range(0,atom):
 shifts_xyz_data.write("END CYCLE 1")
 shifts_xyz_data.write('\n' )
 shifts_xyz_data.write('\n' )
+shifts_xyz_data.close()
 
 ##############################  ANALYSIS OF ADPs   ###########################
 
@@ -1539,8 +1517,8 @@ shifts_xyz_data.write('\n' )
 
 ################################## PREPARE FOR FURTHER CYCLES ############################
 
-subprocess.call("rm xd_geo.cif", shell = True)
-subprocess.call("mv shift_2_xyz.dat shift_1_xyz.dat", shell = True)
+Path("xd_geo.cif").unlink()
+os.replace("shift_2_xyz.dat", "shift_1_xyz.dat")
 #subprocess.call("mv shift_2_adp.dat shift_1_adp.dat", shell = True)
 
 ######################################### Next Cycles ####################################
@@ -1550,12 +1528,7 @@ ref = 1
 
 while ref < Cycles:
 
-    file = open(Name)
-    tmp = []
-    
-    for line in file:
-        tmp.append(line.strip())
-    file.close()
+    tmp = cif_rows
     
     f = open("crystal.d12", "a")
     
@@ -1633,11 +1606,11 @@ while ref < Cycles:
     
     f.close()
     
-    subprocess.call("mv xd.hkl save.hkl", shell = True)
-    subprocess.call("mv xd.res save.res", shell = True)
-    subprocess.call("rm xd*", shell = True)
-    subprocess.call(str(pcrystal_command), shell = True)
-    subprocess.call("rm crystal.d12", shell = True)
+    os.replace("xd.hkl", "save.hkl")
+    os.replace("xd.res", "save.res")
+    clean_generated('xd*')
+    subprocess.check_call(pcrystal_command)
+    Path("crystal.d12").unlink()
     
     f = open("INPUT", "a")
     
@@ -1662,8 +1635,8 @@ while ref < Cycles:
     print('###################################################################')
     print('')
 
-    subprocess.call("cp crystal.d3_save crystal.d3", shell = True)
-    subprocess.call(str(pproperties_command), shell = True)
+    shutil.copyfile("crystal.d3_save", "crystal.d3")
+    subprocess.check_call(pproperties_command)
     
     v = open("check.hkl", "a")
     
@@ -1694,7 +1667,7 @@ while ref < Cycles:
     
     v.close()
     
-#    subprocess.call("rm fort* diis* dffit3.dat", shell = True)
+#    clean_generated('fort*', 'diis*', 'dffit3.dat')
     
     # Theoretical_Multipole_Parameter_Generation
     
@@ -1705,12 +1678,7 @@ while ref < Cycles:
     q.write('TITL CHECK')
     q.write('\n')
     
-    file = open(Name)
-    tmp = []
-    
-    for line in file:
-        tmp.append(line.strip())
-    file.close()
+    tmp = cif_rows
     
     for i in range(1,len(tmp)):
         if '_shelx_res_file' in tmp[i]:
@@ -1743,13 +1711,13 @@ while ref < Cycles:
     #2. Start Multipol-Refinement
     
     #2.1 xdini
-    subprocess.call("bash /usr/users/patzer/xd_data/xd_start.sh", shell = True)
-    subprocess.call("mv check.hkl shelx.hkl", shell = True)
-    subprocess.call("/usr/users/patzer/bin/shelxl shelx", shell = True)
-    subprocess.call("mv shelx.cif xd.cif", shell = True)
-    subprocess.call("mv shelx.fcf xd.fcf", shell = True)
-    subprocess.call("/usr/users/patzer/bin/xdini check cif vm", shell = True)
-    subprocess.call("mv save.res xd.inp", shell = True)
+    subprocess.check_call(["bash", programs["xd_start"]])
+    os.replace("check.hkl", "shelx.hkl")
+    subprocess.check_call([programs["shelxl"], "shelx"])
+    os.replace("shelx.cif", "xd.cif")
+    os.replace("shelx.fcf", "xd.fcf")
+    subprocess.check_call([programs["xdini"], "check", "cif", "vm"])
+    os.replace("save.res", "xd.inp")
     
     #edit xd.mas for refinement!!!
     
@@ -1869,7 +1837,7 @@ while ref < Cycles:
 
     # edit END
     
-    subprocess.call("mv xd_new.mas xd.mas", shell = True)
+    os.replace("xd_new.mas", "xd.mas")
     
     print('')
     print('')
@@ -1896,12 +1864,13 @@ while ref < Cycles:
     print('Multipoles - spherical harmonics')
     print('')
     
-    subprocess.call("rm shelx* INPUT", shell = True)
-    subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
+    clean_generated('shelx*', 'INPUT')
+    f.close()
+    subprocess.check_call([programs["xdlsm"], "check"])
 
     ############################ INSERT FURTHER REFINENT OPTIONS THEORY ####################
     
-    subprocess.call("mv xd.res xd.inp", shell = True)
+    os.replace("xd.res", "xd.inp")
 
     ############################################# NEXT STEP ################################################
     
@@ -1960,7 +1929,7 @@ while ref < Cycles:
     
     t.close()
     
-    subprocess.call("mv xd_new.mas xd.mas", shell = True)
+    os.replace("xd_new.mas", "xd.mas")
     
     print('')
     print('')
@@ -1973,8 +1942,8 @@ while ref < Cycles:
     print('Kappa - radial distribution')
     print('')
     
-    subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
-    subprocess.call("mv xd.res xd.inp", shell = True)
+    subprocess.check_call([programs["xdlsm"], "check"])
+    os.replace("xd.res", "xd.inp")
     
     ############################################## NEXT STEP ################################################
     
@@ -2033,7 +2002,7 @@ while ref < Cycles:
     
     t.close()
     
-    subprocess.call("mv xd_new.mas xd.mas", shell = True)
+    os.replace("xd_new.mas", "xd.mas")
     
     print('')
     print('')
@@ -2046,48 +2015,16 @@ while ref < Cycles:
     print('All parameters')
     print('')
     
-    subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
+    subprocess.check_call([programs["xdlsm"], "check"])
     
     ########################################## END OF THEORY PART ###########################################
 
-    subprocess.call("mv xd.res theory.res", shell = True)
-    subprocess.call("rm xd*", shell = True)
+    os.replace("xd.res", "theory.res")
+    clean_generated('xd*')
     
-    subprocess.call("cp save_1.mas xd.mas", shell = True)
-    subprocess.call("cp save.hkl xd.hkl", shell = True)
-    subprocess.call("mv theory.res xd.inp", shell = True)
-    
-    print('')
-    print('')
-    print('####  #### #### # #   # #####')
-    print('#  #  #    #    # ##  # #')
-    print('###   ###  ###  # # # # ###')
-    print('# #   #    #    # #  ## #')
-    print('#  #  #### #    # #   # #####')
-    print('')
-    print('')
-    
-    subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
-
-    subprocess.call("mv xd.res xd.inp", shell = True)
-    subprocess.call("rm xd.mas", shell = True)
-    subprocess.call("cp save_2.mas xd.mas", shell = True)
-
-    print('')
-    print('')
-    print('####  #### #### # #   # #####')
-    print('#  #  #    #    # ##  # #')
-    print('###   ###  ###  # # # # ###')
-    print('# #   #    #    # #  ## #')
-    print('#  #  #### #    # #   # #####')
-    print('')
-    print('')
-
-    subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
-
-    subprocess.call("mv xd.res xd.inp", shell = True)
-    subprocess.call("rm xd.mas", shell = True)
-    subprocess.call("cp save_3.mas xd.mas", shell = True)
+    shutil.copyfile("save_1.mas", "xd.mas")
+    shutil.copyfile("save.hkl", "xd.hkl")
+    os.replace("theory.res", "xd.inp")
     
     print('')
     print('')
@@ -2098,8 +2035,40 @@ while ref < Cycles:
     print('#  #  #### #    # #   # #####')
     print('')
     print('')
+    
+    subprocess.check_call([programs["xdlsm"], "check"])
 
-    subprocess.call("/usr/users/patzer/bin_xd2024/xdlsm check", shell = True)
+    os.replace("xd.res", "xd.inp")
+    Path("xd.mas").unlink()
+    shutil.copyfile("save_2.mas", "xd.mas")
+
+    print('')
+    print('')
+    print('####  #### #### # #   # #####')
+    print('#  #  #    #    # ##  # #')
+    print('###   ###  ###  # # # # ###')
+    print('# #   #    #    # #  ## #')
+    print('#  #  #### #    # #   # #####')
+    print('')
+    print('')
+
+    subprocess.check_call([programs["xdlsm"], "check"])
+
+    os.replace("xd.res", "xd.inp")
+    Path("xd.mas").unlink()
+    shutil.copyfile("save_3.mas", "xd.mas")
+    
+    print('')
+    print('')
+    print('####  #### #### # #   # #####')
+    print('#  #  #    #    # ##  # #')
+    print('###   ###  ###  # # # # ###')
+    print('# #   #    #    # #  ## #')
+    print('#  #  #### #    # #   # #####')
+    print('')
+    print('')
+
+    subprocess.check_call([programs["xdlsm"], "check"])
 
     ref = ref + 1
     
@@ -2147,7 +2116,7 @@ while ref < Cycles:
 
     #################################### ANALYSE SHIFTS XYZ FRAC #############################
     
-    subprocess.call("/usr/users/patzer/bin/xdgeom", shell = True)
+    subprocess.check_call([programs["xdgeom"]])
     
     file = open("xd_geo.cif")
     tmp = []
@@ -2236,6 +2205,7 @@ while ref < Cycles:
     shifts_xyz_data.write("END CYCLE" + ' ' + str(ref))
     shifts_xyz_data.write('\n' )
     shifts_xyz_data.write('\n' )
+    shifts_xyz_data.close()
     
     ############################## NEXT ADP ANALYSIS ###########################
     
@@ -2375,16 +2345,15 @@ while ref < Cycles:
 
     ################################## PREPARE FOR FURTHER CYCLES ############################
     
-    subprocess.call("rm xd_geo.cif", shell = True)
-    subprocess.call("mv shift_2_xyz.dat shift_1_xyz.dat", shell = True)
-#    subprocess.call("mv shift_2_adp.dat shift_1_adp.dat", shell = True)
+    Path("xd_geo.cif").unlink()
+    os.replace("shift_2_xyz.dat", "shift_1_xyz.dat")
+#    os.replace("shift_2_adp.dat", "shift_1_adp.dat")
 
     ######################################### Next Cycles ####################################
 
 
     ############################# CHECK OF CONVERGENCE #####################################
     
-    diff = open("ReCryst_convergence.log", "a")
     
     file = open('save_1.xyz')
     save_1 = []
@@ -2423,7 +2392,7 @@ while ref < Cycles:
     diff.write('  ' + str(ref) + '                      ' + str(RMS))
     diff.write('\n')
 
-    subprocess.call("mv save_2.xyz save_1.xyz", shell = True)
+    os.replace("save_2.xyz", "save_1.xyz")
 
     ######################### CONVERGENCE REACHED ? ########################################
 
@@ -2441,7 +2410,7 @@ while ref < Cycles:
 ############################### CIF GENERATION ##################################
 
 print('Generation of new CIF ....')
-subprocess.call("/usr/users/patzer/bin/xdgeom", shell = True)
+subprocess.check_call([programs["xdgeom"]])
 #subprocess.call("mv xd_geo.cif ReCrystal.cif", shell = True)
 print('')
 
@@ -2461,6 +2430,7 @@ for i in range(0,len(xdgeo)):
         continue
     Re_CIF.write(str(xdgeo[i]))
     Re_CIF.write('\n')
+Re_CIF.close()
 
 #Write CIF END ----------------------------------------------------------
 
@@ -2473,6 +2443,7 @@ diff.write('--------------------------------------------------')
 diff.write('\nRefinement finished at: ' + str(time))
 out.close()
 trj.close()
+diff.close()
 
 print('##############################################################')
 print('')
