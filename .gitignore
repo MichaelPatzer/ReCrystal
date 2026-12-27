@@ -2,3 +2,13 @@
 /serin-preview/
 __pycache__/
 *.pyc
+
+# Local output from the CLI and timestamped desktop runs
+/*-run/
+/*-????????-??????-??????/
+/preview-*/
+/check-serine/
+/serine-01/
+/runs/
+.venv/
+.ruff_cache/

@@ -25,7 +25,7 @@ class Launcher(unittest.TestCase):
         self.assertEqual(proc.wait(timeout=20), 0)
         self.assertEqual(
             (out / "crystal.d3").read_bytes(),
-            (run.SAMPLE.parent / "crystal.d3").read_bytes(),
+            (run.SAMPLE.parent / "reference" / "crystal.d3").read_bytes(),
         )
         self.assertEqual((out / "input.cif").read_bytes(), run.SAMPLE.read_bytes())
         self.assertIn("EXTI=off", (out / "options.txt").read_text())

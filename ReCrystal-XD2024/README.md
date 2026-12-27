@@ -47,7 +47,7 @@ looked up on PATH. Use a fully qualified directory for XD_DATADIR.
 | xdgeom | XDGEOM producing xd_geo.cif |
 | XD_DATADIR | Optional XD data directory inherited by child processes |
 
-The [historical cluster wrappers](../sub_script/) are site-specific examples.
+The [historical cluster wrappers](../ReCrystal08/sub_script/) are site-specific examples.
 Adapt local copies to the cluster. Both wrappers must wait for completion
 and propagate failures. The historical xd_start.sh is not distributed.
 Point xd_start to your site's script. As in the original, it runs in a child

@@ -14,7 +14,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "ReCrystal-XD2024/driver.py"
-DATA = ROOT / "Example/Serin"
+INPUT = ROOT / "Example/Serin"
+DATA = INPUT / "reference"
 
 
 def simulate(script, exti="on", masters=None):
@@ -63,7 +64,7 @@ def simulate(script, exti="on", masters=None):
         return 0
 
     with tempfile.TemporaryDirectory() as folder, chdir(folder):
-        supply("Serin.cif")
+        shutil.copyfile(INPUT / "Serin.cif", "Serin.cif")
         names = ["subcry17", "subprop17", "shelxl", "xdini", "xdlsm", "xdgeom"]
         cfg = Path("paths.ini").resolve()
         cfg.write_text(
@@ -83,7 +84,7 @@ def simulate(script, exti="on", masters=None):
             patch("subprocess.check_call", fake),
             patch(
                 "builtins.input",
-                side_effect=(DATA / "input.txt").read_text().splitlines(),
+                side_effect=(INPUT / "input.txt").read_text().splitlines(),
             ),
             redirect_stdout(io.StringIO()),
         ):

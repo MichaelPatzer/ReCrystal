@@ -4,6 +4,7 @@ on:
     paths:
       - ReCrystal-XD2024/**
       - tests/**
+      - Example/Serin/**
       - .github/workflows/recrystal.yml
 permissions:
   contents: read
