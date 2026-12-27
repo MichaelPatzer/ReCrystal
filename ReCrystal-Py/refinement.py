@@ -107,9 +107,35 @@ def amplitudes(q, shift, atom_f, xyz, u):
     return total
 
 
-def refine(m, h, obs, sigma, params, log, *, direct=None):
+def refine(
+    m,
+    h,
+    obs,
+    sigma,
+    params,
+    log,
+    *,
+    direct=None,
+    wavelength=None,
+    weighting="sigma",
+    details=None,
+):
     q, shift = components(m, h)
     atom_f = scattering(m, h, params) if direct is None else direct
+    if weighting == "unit":
+        sigma = np.ones_like(sigma)
+    elif weighting == "poisson":
+        sigma = np.sqrt(np.maximum(obs, 1.0))
+    elif weighting != "sigma":
+        raise ValueError("Unknown weighting model")
+    ext = wavelength is not None
+    xext = 0.0
+    factor = 0.0
+    if ext:
+        sine = wavelength * np.linalg.norm(q[0], axis=1) / 2
+        if not np.all((sine > 0) & (sine < 1)):
+            raise ValueError("Check wavelength against measured resolution")
+        factor = 0.001 * wavelength**3 / (2 * sine * np.sqrt(1 - sine**2))
     xyz = m.x @ m.a.T
     u = m.u.copy()
     # Fix only translations allowed by the point group, at a heavy site if possible.
@@ -154,6 +180,10 @@ def refine(m, h, obs, sigma, params, log, *, direct=None):
                 lo.extend([1e-4, -1, 1e-4, -1, -1, 1e-4])
                 hi.extend([1.0] * 6)
             mapping.append((i, directions, first, iso))
+        if ext:
+            start.append(xext)
+            lo.append(0.0)
+            hi.append(np.inf)
         if len(h) <= len(start):
             raise ValueError(
                 "Insufficient experimental reflections for the selected ADPs."
@@ -174,7 +204,10 @@ def refine(m, h, obs, sigma, params, log, *, direct=None):
 
         def objective(v):
             f = amplitudes(q, shift, atom_f, *unpack(v))
-            return (np.exp(v[0]) * np.abs(f) ** 2 - obs) / sigma
+            raw = abs(f) ** 2
+            return (
+                np.exp(v[0]) * raw / np.sqrt(1 + factor * v[-1] * raw) - obs
+            ) / sigma
 
         def jacobian(v, mapping=mapping):
             # dI = 2 scale Re(conj(F) dF). The independent ADP coordinates
@@ -185,6 +218,12 @@ def refine(m, h, obs, sigma, params, log, *, direct=None):
             jac = np.empty((len(h), len(v)))
             jac[:, 0] = scale * abs(full) ** 2 / sigma
             common = 2 * scale * full.conj() / sigma
+            if ext:
+                raw = abs(full) ** 2
+                t_ext = factor * v[-1] * raw
+                jac[:, 0] /= np.sqrt(1 + t_ext)
+                jac[:, -1] = -0.5 * scale * factor * raw**2 / (1 + t_ext) ** 1.5 / sigma
+                common *= (1 + 0.5 * t_ext) / (1 + t_ext) ** 1.5
             for i, dirs, first, iso in mapping:
                 k = first + dirs.shape[1]
                 dw = np.exp(-2 * np.pi**2 * np.einsum("ghi,ij,ghj->gh", q, t[i], q))
@@ -208,12 +247,23 @@ def refine(m, h, obs, sigma, params, log, *, direct=None):
         )
         if not result.success:
             raise RuntimeError("Least squares failed: " + result.message)
-        if np.any(result.active_mask):
+        if np.any(result.active_mask[:-1] if ext else result.active_mask):
             raise RuntimeError("Parameter at bound. Check model and data.")
+        if ext:
+            xext = float(result.x[-1])
+            log(f"EXTI {xext:.7g}")
         xyz, u = unpack(result.x)
         scale = float(np.exp(result.x[0]))
         log(f"Stage {stage + 1}: {len(start)} parameters, {result.nfev} evaluations")
-    calc = scale * np.abs(amplitudes(q, shift, atom_f, xyz, u)) ** 2
+    fc = amplitudes(q, shift, atom_f, xyz, u)
+    correction = scale / np.sqrt(1 + factor * xext * abs(fc) ** 2)
+    calc = correction * abs(fc) ** 2
+    if details is not None:
+        details.update(
+            fc=fc,
+            fo=np.sqrt(np.maximum(obs, 0) / correction),
+            exti=xext if ext else None,
+        )
     fo = np.sqrt(np.maximum(obs, 0))
     r1 = float(np.abs(fo - np.sqrt(calc)).sum() / fo.sum())
     m.x = xyz @ m.b.T

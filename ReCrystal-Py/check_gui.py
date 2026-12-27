@@ -25,6 +25,10 @@ def smoke():
         assert app.status.get() == "Converged"
         assert list(Path(output).glob("*/refined.cif"))
         assert app.viewer.caption.get().startswith("refined.cif")
+        assert app.mapview.data is not None
+        app.tabs.select(1)
+        root.update()
+        assert app.mapview.canvas.find_all()
         root.destroy()
 
 

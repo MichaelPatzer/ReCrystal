@@ -135,7 +135,7 @@ def observations(cif, hkl=None):
 
 def write_cif(m, path):
     doc = gemmi.cif.Document()
-    block = doc.add_new_block("ReCrystal_Py_experimental")
+    block = doc.add_new_block("ReCrystal_Studio")
     for tag, v in zip(
         [
             "length_a",

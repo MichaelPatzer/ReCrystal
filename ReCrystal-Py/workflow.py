@@ -29,6 +29,9 @@ def run(
     stop=None,
     method="multipole",
     grid=2,
+    wavelength=None,
+    weighting="sigma",
+    maps=True,
 ):
     if (
         min(kmesh, cycles, threads) < 1
@@ -39,7 +42,9 @@ def run(
         raise ValueError(
             "Check k grid, cycle count, threads, DFT grid level and resolution."
         )
-    if method not in ("hirshfeld", "multipole") or grid not in range(1, 6):
+    if method not in ("hirshfeld", "hirshfeld-i", "multipole") or grid not in range(
+        1, 6
+    ):
         raise ValueError("Check density model and partition grid (1–5).")
     model = read_model(cif)
     h, y, sd = observations(cif, hkl)
@@ -50,6 +55,9 @@ def run(
     out.mkdir(parents=True, exist_ok=False)
     history = []
     options = {
+        "wavelength": wavelength,
+        "weighting": weighting,
+        "maps": maps,
         "cif": str(cif),
         "hkl": str(hkl or "embedded"),
         "basis": basis,
@@ -82,7 +90,7 @@ def run(
             report(f"Cycle {cycle} | {basis} / {xc}")
             x0 = model.x.copy()
             write_cif(model, folder / "start.cif")
-            state = {} if method == "hirshfeld" else None
+            state = {} if method.startswith("hirshfeld") else None
             report(method)
             f, e, n = static_factors(
                 model, ref, basis, xc, kmesh, level, threads, report, state=state
@@ -97,6 +105,7 @@ def run(
                     h=np.vstack([ref, h]),
                     basis=basis,
                     grid=grid,
+                    iterative=method == "hirshfeld-i",
                     log=report,
                 )
                 state.clear()
@@ -133,7 +142,27 @@ def run(
             report(f"Static complex relative misfit: {error:.6f}")
             if stop and stop.is_set():
                 raise InterruptedError("Stopped before fitting observations.")
-            calc, scale, r1 = refine(model, h, y, sd, params, report, direct=direct)
+            details = {}
+            calc, scale, r1 = refine(
+                model,
+                h,
+                y,
+                sd,
+                params,
+                report,
+                direct=direct,
+                wavelength=wavelength,
+                weighting=weighting,
+                details=details,
+            )
+            limits = None
+            if maps:
+                from maps import difference
+
+                limits = difference(
+                    model, h, details["fo"], details["fc"], folder / "difference.ccp4"
+                )
+                report(f"Difference density {limits[0]:.4f} to {limits[1]:.4f} e/Å³")
             model.expanded()
             dist = np.linalg.norm((model.x - x0) @ model.a.T, axis=1)
             phi = float(np.linalg.norm(dist) / len(dist))
@@ -146,6 +175,8 @@ def run(
             converged = cycle >= 2 and phi < 1e-4
             row = {
                 "cycle": cycle,
+                "EXTI": details["exti"],
+                "difference_range": limits,
                 "energy_Eh": e,
                 "F000": n,
                 "static_relative_error": error,

@@ -1,4 +1,4 @@
-"""ReCrystal Py desktop. The worker is an in-process Python thread."""
+"""ReCrystal Studio desktop. The worker is an in-process Python thread."""
 
 import os
 import queue
@@ -25,26 +25,36 @@ class App:
         self.bus = queue.Queue()
         self.stop = threading.Event()
         self.running = False
-        root.title("ReCrystal Py   •   Experimental")
+        root.title("ReCrystal Studio   •   0.3.0")
         root.configure(bg="#eef2f5")
         root.protocol("WM_DELETE_WINDOW", self.close)
-        root.minsize(920, 625)
+        root.minsize(980, 655)
         header = tk.Frame(root, bg="#132f43", padx=23, pady=16)
         header.pack(fill="x")
         tk.Label(
             header,
-            text="ReCrystal Py",
+            text="ReCrystal Studio",
             font=("Segoe UI", 18, "bold"),
             bg="#132f43",
             fg="white",
         ).pack(side="left")
         tk.Label(
-            header, text="PERIODIC DFT    /    EXPERIMENTAL", bg="#132f43", fg="#85e3cd"
+            header,
+            text="ASPHERICAL REFINEMENT     /     0.3.0",
+            bg="#132f43",
+            fg="#85e3cd",
         ).pack(side="right")
         main = tk.Frame(root, bg="#eef2f5", padx=16, pady=14)
         main.pack(fill="both", expand=True)
-        form = tk.Frame(main, bg="white", padx=14, pady=12)
-        form.pack(side="left", fill="y", padx=(0, 12))
+        options = ttk.Notebook(main)
+        options.pack(side="left", fill="y", padx=(0, 12))
+        form = tk.Frame(options, bg="white", padx=10, pady=8)
+        extra = tk.Frame(options, bg="white", padx=10, pady=8)
+        ensemble = tk.Frame(options, bg="white", padx=10, pady=8)
+        options.add(form, text=" Refine ")
+        options.add(extra, text=" Corrections ")
+        options.add(ensemble, text=" Ensemble ")
+        self.options = options
         self.v = {}
         fields = [
             ("cif", "Structure • CIF", ""),
@@ -70,7 +80,7 @@ class App:
                     form,
                     textvariable=v,
                     state="readonly",
-                    values=("hirshfeld", "multipole")
+                    values=("hirshfeld", "hirshfeld-i", "multipole")
                     if key == "method"
                     else ("1", "2", "3", "4", "5"),
                     width=19,
@@ -96,6 +106,56 @@ class App:
             state="disabled",
         )
         self.cancel.grid(row=14, column=0, columnspan=2, sticky="ew")
+        self.exti = tk.BooleanVar(value=False)
+        self.maps = tk.BooleanVar(value=True)
+        self.wavelength = tk.StringVar()
+        self.weight = tk.StringVar(value="sigma")
+        ttk.Label(extra, text="Intensity weighting").pack(anchor="w", pady=8)
+        ttk.Combobox(
+            extra,
+            state="readonly",
+            values=("sigma", "poisson", "unit"),
+            textvariable=self.weight,
+        ).pack(anchor="w")
+        ttk.Checkbutton(extra, text="Refine EXTI", variable=self.exti).pack(
+            anchor="w", pady=10
+        )
+        ttk.Label(extra, text="Measured wavelength (Å)").pack(anchor="w")
+        ttk.Entry(extra, textvariable=self.wavelength).pack(anchor="w")
+        ttk.Checkbutton(
+            extra, text="Calculate difference maps", variable=self.maps
+        ).pack(anchor="w", pady=12)
+        ttk.Button(extra, text="Open CCP4 map…", command=self.open_map).pack(anchor="w")
+        self.ev = {}
+        for i, (key, title, default) in enumerate(
+            [
+                ("flist", "Flist.txt", ""),
+                ("exp", "Measured HKL", ""),
+                ("steps", "Steps", "1000"),
+                ("eta", "Learning rate", "0.01"),
+                ("reg", "Entropy λ", "0.01"),
+            ]
+        ):
+            v = self.ev[key] = tk.StringVar(value=default)
+            ttk.Label(ensemble, text=title).grid(row=i, column=0, pady=8, sticky="w")
+            ttk.Entry(ensemble, textvariable=v, width=19).grid(row=i, column=1)
+            if i < 2:
+                ttk.Button(
+                    ensemble,
+                    text="…",
+                    width=3,
+                    command=lambda v=v: v.set(filedialog.askopenfilename() or v.get()),
+                ).grid(row=i, column=2)
+        ttk.Label(ensemble, text="Uses the output folder set in Refine.").grid(
+            row=5, columnspan=3, pady=10
+        )
+        self.reweight = ttk.Button(
+            ensemble, text="Reweight ensemble", command=lambda: self.start(True)
+        )
+        self.reweight.grid(row=6, columnspan=3, sticky="ew")
+        ttk.Button(ensemble, text="Stop", command=self.stop.set).grid(
+            row=7, columnspan=3, sticky="ew", pady=8
+        )
         panel = tk.Frame(main, bg="#132f43", padx=14, pady=12)
         panel.pack(fill="both", expand=True)
         self.status = tk.StringVar(value="Ready")
@@ -113,6 +173,11 @@ class App:
         display = tk.Frame(tabs, bg="#132f43")
         self.viewer = Viewer(display)
         tabs.add(display, text="  Structure  ")
+        from map_view import MapView
+
+        page = ttk.Frame(tabs)
+        self.mapview = MapView(page)
+        tabs.add(page, text="  Difference density  ")
         self.log = tk.Text(
             tabs,
             bg="#132f43",
@@ -133,6 +198,15 @@ class App:
             "Load synthetic H₂ to try the workflow.\n\nFor measured data use a SHELXL CIF with embedded reflections or select a separate HKLF4 file.\n\nThe defaults are for the demo. Check basis, integration grid and k sampling before research use."
         )
         self.root.after(150, self.poll)
+
+    def open_map(self):
+        path = filedialog.askopenfilename(filetypes=[("CCP4", "*.ccp4 *.map")])
+        if path:
+            try:
+                self.mapview.load(path)
+                self.tabs.select(1)
+            except (OSError, RuntimeError, ValueError, tk.TclError) as exc:
+                messagebox.showerror("Map", str(exc))
 
     def density_changed(self, *args):
         self.write("Density model  •  " + self.v["method"].get())
@@ -176,15 +250,29 @@ class App:
         }.items():
             self.v[k].set(str(v))
 
-    def start(self):
+    def start(self, ensemble=False):
         if self.running:
             return
         args = {k: v.get().strip() for k, v in self.v.items()}
-        if not args["out"] or not Path(args["cif"]).is_file():
+        if ensemble:
+            args = dict(
+                out=args["out"], **{k: v.get().strip() for k, v in self.ev.items()}
+            )
+            if not all(Path(args[k]).is_file() for k in ("flist", "exp")):
+                messagebox.showerror("Inputs", "Choose Flist and measured reflections.")
+                return
+        else:
+            args.update(
+                maps=self.maps.get(),
+                weighting=self.weight.get(),
+                wavelength=self.wavelength.get() if self.exti.get() else None,
+            )
+        if not args["out"] or (not ensemble and not Path(args["cif"]).is_file()):
             messagebox.showerror("Inputs", "Select a CIF and output location.")
             return
         self.tabs.select(self.log)
         self.running = True
+        self.reweight.configure(state="disabled")
         self.go.configure(state="disabled")
         self.cancel.configure(state="normal")
         self.stop.clear()
@@ -197,6 +285,17 @@ class App:
 
     def worker(self, args):
         try:
+            if "flist" in args:
+                from ensemble_fit import reweight
+
+                args["steps"] = int(args["steps"])
+                for key in ("eta", "reg"):
+                    args[key] = float(args[key])
+                done = reweight(**args, stop=self.stop, log=self.bus.put)
+                self.bus.put(("Ensemble converged" if done else "Ensemble step limit",))
+                return
+            if args["wavelength"] is not None:
+                args["wavelength"] = float(args["wavelength"])
             from workflow import run
 
             for key in ("grid", "cycles", "threads", "level", "kmesh"):
@@ -220,10 +319,18 @@ class App:
             value = self.bus.get()
             if isinstance(value, Path):
                 self.viewer.load(value)
+                self.tabs.select(0)
+                maps = sorted(value.parent.glob("cycle-*/difference.ccp4"))
+                self.mapview.canvas.delete("all")
+                self.mapview.data = None
+                self.mapview.info.set("No map for this run")
+                if maps:
+                    self.mapview.load(maps[-1])
             elif isinstance(value, tuple):
                 self.status.set(value[0])
                 self.running = False
                 self.go.config(state="normal")
+                self.reweight.configure(state="normal")
                 self.cancel.config(state="disabled")
             else:
                 self.write(value)

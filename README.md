@@ -1,19 +1,16 @@
-# ReCrystal Py
+# ReCrystal Studio
 
-A Windows and Linux desktop prototype for iterative X-ray refinement with periodic density functional theory. All calculations run in the application process through Python libraries.
+Desktop software for iterative aspherical X-ray refinement and MD ensemble reweighting. The Windows x64 installer includes Python and the numerical libraries. All calculations run locally in the application process.
 
-[**Open the program and installation guide**](ReCrystal-Py/) · [Download this branch as ZIP](https://github.com/MichaelPatzer/ReCrystal/archive/refs/heads/research/python-periodic.zip) · [Original and revised ReCrystal](https://github.com/MichaelPatzer/ReCrystal/tree/main)
+[**Windows builds**](https://github.com/MichaelPatzer/ReCrystal/actions/workflows/python-periodic.yml?query=branch%3Aresearch%2Fpython-periodic) · [User guide and source](ReCrystal-Py/) · [Published and revised ReCrystal](https://github.com/MichaelPatzer/ReCrystal/tree/main)
 
-**Windows x64** · Open the latest successful [Windows build](https://github.com/MichaelPatzer/ReCrystal/actions/workflows/python-periodic.yml?query=branch%3Aresearch%2Fpython-periodic), download **ReCrystal-Py-Windows-x64** under Artifacts, extract it and run **ReCrystal-Py-Setup-x64.exe**. GitHub sign-in is required for artifacts. The installer includes Python and the calculation libraries.
+Choose a successful build, download **ReCrystal-Studio-Windows-x64** from Artifacts and extract the ZIP. Run ReCrystal-Studio-Setup-x64.exe. Sign in to GitHub for downloads.
 
-**From source** · Extract the ZIP and open the **ReCrystal-Py** directory. Try the small hydrogen example first. For measured intensities, start with a structural CIF and either an embedded reflection list or a separate HKLF4 file.
+| Workspace | Tools |
+| --- | --- |
+| Structure | Rotate the unit cell, inspect 50% ellipsoids and click atoms for distances and angles |
+| Refine | Periodic PySCF with direct Hirshfeld, iterative Hirshfeld-I or a simplified multipole model |
+| Corrections | Refine EXTI, choose intensity weights and inspect CCP4 difference maps |
+| Ensemble | Reweight complex frame factors against measured intensities |
 
-## How the cycle works
-
-1. Gemmi reads the asymmetric unit and generates the crystal.
-2. PySCF solves the periodic electronic structure at the current coordinates.
-3. Choose direct periodic Hirshfeld partitioning or a fit of atomic multipoles.
-4. SciPy refines coordinates, displacement parameters and scale against observed intensities.
-5. The updated geometry becomes the input to the next electronic structure calculation.
-
-This branch is experimental. Both methods require independent validation against reference calculations and diffraction data. For the published CRYSTAL and XD workflow, use [main](https://github.com/MichaelPatzer/ReCrystal/tree/main).
+Version 0.3.0 is a research build. Review the [scope and validation limits](ReCrystal-Py/) before using results. The historical workflow remains on main.

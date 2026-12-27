@@ -1,4 +1,4 @@
-name: ReCrystal Py on Windows and Linux
+name: ReCrystal Studio on Windows and Linux
 on:
   push:
     branches: [research/python-periodic]
@@ -32,7 +32,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: ReCrystal-Py
+          name: ReCrystal-Studio-Source
           path: |
             ReCrystal-Py/*.py
             ReCrystal-Py/demo.*
@@ -50,8 +50,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dest = "$env:RUNNER_TEMP\ReCrystal Py"
-          $p = Start-Process .\dist\ReCrystal-Py-Setup-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`"" -Wait -PassThru
+          $dest = "$env:RUNNER_TEMP\ReCrystal Studio"
+          $p = Start-Process .\dist\ReCrystal-Studio-Setup-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`"" -Wait -PassThru
           if ($p.ExitCode) { exit 1 }
           Set-Location $dest
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -65,6 +65,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
-          name: ReCrystal-Py-Windows-x64
+          name: ReCrystal-Studio-Windows-x64
           path: ReCrystal-Py/dist/*.exe
           if-no-files-found: error

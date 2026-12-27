@@ -1,14 +1,14 @@
 #define Runtime GetEnv("pythonLocation")
 [Setup]
-AppId=ReCrystalPyResearch
-AppName=ReCrystal Py
-AppVersion=0.2.0
-DefaultDirName={localappdata}\Programs\ReCrystalPy
+AppId=ReCrystalStudio
+AppName=ReCrystal Studio
+AppVersion=0.3.0
+DefaultDirName={localappdata}\Programs\ReCrystalStudio
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=dist
-OutputBaseFilename=ReCrystal-Py-Setup-x64
+OutputBaseFilename=ReCrystal-Studio-Setup-x64
 Compression=lzma/fast
 SolidCompression=yes
 WizardStyle=modern
@@ -26,7 +26,7 @@ Source: "demo.*"; DestDir: "{app}"
 Source: "README.md"; DestDir: "{app}"
 Source: "..\LICENSE"; DestDir: "{app}"
 [Icons]
-Name: "{autoprograms}\ReCrystal Py"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-EsB ""{app}\desktop.py"""; WorkingDir: "{app}"
-Name: "{autodesktop}\ReCrystal Py"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-EsB ""{app}\desktop.py"""; WorkingDir: "{app}"
+Name: "{autoprograms}\ReCrystal Studio"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-EsB ""{app}\desktop.py"""; WorkingDir: "{app}"
+Name: "{autodesktop}\ReCrystal Studio"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-EsB ""{app}\desktop.py"""; WorkingDir: "{app}"
 [Run]
-Filename: "{app}\runtime\pythonw.exe"; Parameters: "-EsB ""{app}\desktop.py"""; WorkingDir: "{app}"; Description: "Open ReCrystal Py"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\runtime\pythonw.exe"; Parameters: "-EsB ""{app}\desktop.py"""; WorkingDir: "{app}"; Description: "Open ReCrystal Studio"; Flags: postinstall nowait skipifsilent

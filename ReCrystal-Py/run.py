@@ -27,9 +27,20 @@ def main():
     ]:
         parser.add_argument("--" + key, type=type(default), default=default)
     parser.add_argument(
-        "--method", choices=["hirshfeld", "multipole"], default="hirshfeld"
+        "--method",
+        choices=["hirshfeld", "hirshfeld-i", "multipole"],
+        default="hirshfeld",
     )
     parser.add_argument("--grid", type=int, default=2)
+    parser.add_argument(
+        "--weighting", choices=["sigma", "unit", "poisson"], default="sigma"
+    )
+    parser.add_argument(
+        "--wavelength",
+        type=float,
+        help="Enable refinement of EXTI at this wavelength in angstrom",
+    )
+    parser.add_argument("--no-maps", dest="maps", action="store_false")
     args = parser.parse_args()
     if not args.cif:
         if args.hkl:
