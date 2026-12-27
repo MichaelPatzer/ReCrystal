@@ -1,0 +1,41 @@
+name: ReCrystal Py on Windows and Linux
+on:
+  push:
+    branches: [research/python-periodic]
+    paths:
+      - ReCrystal-Py/**
+      - .github/workflows/python-periodic.yml
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: ReCrystal-Py
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python -m pip install --only-binary=:all: -r requirements.txt
+      - run: python -m unittest -v
+      - name: Save source bundle
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReCrystal-Py
+          path: |
+            ReCrystal-Py/*.py
+            ReCrystal-Py/demo.*
+            ReCrystal-Py/requirements.txt
+            ReCrystal-Py/README.md
+            LICENSE

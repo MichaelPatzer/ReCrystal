@@ -1,0 +1,5 @@
+pyscf==2.15.1
+gemmi==0.7.5
+numpy>=2.0,<3
+scipy>=1.15,<2
+threadpoolctl>=3.5,<4

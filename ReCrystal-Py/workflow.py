@@ -1,0 +1,132 @@
+"""One process from CIF and HKLF4 to an iteratively refined model."""
+
+import json
+from pathlib import Path
+
+import gemmi
+import numpy as np
+from threadpoolctl import threadpool_limits
+
+from crystal import observations, read_model, write_cif
+from density import static_factors
+from refinement import fit, refine
+
+ROOT = Path(__file__).resolve().parent
+
+
+def run(
+    cif,
+    hkl,
+    out,
+    basis="sto-3g",
+    xc="pbe",
+    kmesh=1,
+    level=0,
+    cycles=8,
+    dmin=0.8,
+    threads=2,
+    log=print,
+    stop=None,
+):
+    if (
+        min(kmesh, cycles, threads) < 1
+        or not 0 <= level <= 9
+        or not np.isfinite(dmin)
+        or dmin <= 0
+    ):
+        raise ValueError(
+            "Check k grid, cycle count, threads, DFT grid level and resolution."
+        )
+    model = read_model(cif)
+    h, y, sd = observations(cif, hkl)
+    ref = gemmi.make_miller_array(model.cell, model.group, dmin)
+    if not len(ref):
+        raise ValueError("No theoretical reflections at this resolution.")
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=False)
+    history = []
+    options = dict(
+        cif=str(cif),
+        hkl=str(hkl or "embedded"),
+        basis=basis,
+        xc=xc,
+        kmesh=kmesh,
+        level=level,
+        cycles=cycles,
+        dmin=dmin,
+        threads=threads,
+        pyscf=__import__("pyscf").__version__,
+    )
+    (out / "settings.json").write_text(json.dumps(options, indent=2))
+
+    def report(line):
+        with (out / "run.log").open("a", encoding="utf8") as f:
+            print(line, file=f)
+        log(line)
+
+    report(
+        f"{len(model.x)} ASU sites, {len(h)} observations, {len(ref)} theoretical reflections"
+    )
+    with threadpool_limits(limits=threads):
+        for cycle in range(1, cycles + 1):
+            if stop and stop.is_set():
+                raise InterruptedError("Stopped before next cycle.")
+            folder = out / f"cycle-{cycle:03d}"
+            folder.mkdir()
+            report(f"Cycle {cycle} | {basis} / {xc}")
+            x0 = model.x.copy()
+            write_cif(model, folder / "start.cif")
+            f, e, n = static_factors(
+                model, ref, basis, xc, kmesh, level, threads, report
+            )
+            params, pred, error = fit(model, ref, f)
+            np.savetxt(
+                folder / "theory.txt",
+                np.column_stack([ref, f.real, f.imag, pred.real, pred.imag]),
+                header="h k l A_SCF B_SCF A_model B_model",
+            )
+            (folder / "multipoles.json").write_text(
+                json.dumps(
+                    {label: p.tolist() for label, p in zip(model.labels, params)},
+                    indent=2,
+                )
+            )
+            report(f"Static complex relative misfit: {error:.6f}")
+            if stop and stop.is_set():
+                raise InterruptedError("Stopped before fitting observations.")
+            calc, scale, r1 = refine(model, h, y, sd, params, report)
+            model.expanded()
+            dist = np.linalg.norm((model.x - x0) @ model.a.T, axis=1)
+            phi = float(np.linalg.norm(dist) / len(dist))
+            np.savetxt(
+                folder / "observations.txt",
+                np.column_stack([h, y, sd, calc, y - calc]),
+                header="h k l Iobs sigma Icalc residual",
+            )
+            write_cif(model, folder / "model.cif")
+            converged = cycle >= 2 and phi < 1e-4
+            row = dict(
+                cycle=cycle,
+                energy_Eh=e,
+                F000=n,
+                static_relative_error=error,
+                scale=scale,
+                R1=r1,
+                phi_A=phi,
+                max_shift_A=float(max(dist)),
+                converged=converged,
+            )
+            history.append(row)
+            (out / "history.json").write_text(
+                json.dumps(history, indent=2, allow_nan=False)
+            )
+            report(f"R1 {r1:.7f}   phi {phi:.7f} Å   largest shift {max(dist):.7f} Å")
+            if converged:
+                break
+    write_cif(model, out / ("refined.cif" if converged else "unconverged.cif"))
+    report(
+        "Coordinate criterion reached"
+        if converged
+        else "Cycle limit reached without convergence"
+    )
+    return history
