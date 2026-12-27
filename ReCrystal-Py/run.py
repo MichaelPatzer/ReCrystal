@@ -26,6 +26,10 @@ def main():
         ("dmin", 0.8),
     ]:
         parser.add_argument("--" + key, type=type(default), default=default)
+    parser.add_argument(
+        "--method", choices=["hirshfeld", "multipole"], default="hirshfeld"
+    )
+    parser.add_argument("--grid", type=int, default=2)
     args = parser.parse_args()
     if not args.cif:
         if args.hkl:

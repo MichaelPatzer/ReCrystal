@@ -7,7 +7,7 @@ from pyscf.pbc.df.ft_ao import ft_aopair
 from pyscf.pbc.dft.gen_grid import BeckeGrids
 
 
-def static_factors(m, h, basis, xc, kmesh, level, threads, log):
+def static_factors(m, h, basis, xc, kmesh, level, threads, log, *, state=None):
     lib.num_threads(threads)
     cell = gto.Cell()
     cell.a = m.a.T
@@ -36,6 +36,8 @@ def static_factors(m, h, basis, xc, kmesh, level, threads, log):
     if not mf.converged or not np.isfinite(energy):
         raise RuntimeError("SCF did not converge. No trial density accepted.")
     dm = np.asarray(mf.make_rdm1()).reshape(len(points), cell.nao_nr(), cell.nao_nr())
+    if state is not None:
+        state.update(cell=cell, density=dm, points=points)
     # PySCF uses exp(-i G.r). Crystallographic F uses the positive sign.
     gv = -np.vstack((np.zeros((1, 3)), h)) @ cell.reciprocal_vectors()
     result = np.zeros(len(gv), complex)

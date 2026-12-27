@@ -107,9 +107,9 @@ def amplitudes(q, shift, atom_f, xyz, u):
     return total
 
 
-def refine(m, h, obs, sigma, params, log):
+def refine(m, h, obs, sigma, params, log, *, direct=None):
     q, shift = components(m, h)
-    atom_f = scattering(m, h, params)
+    atom_f = scattering(m, h, params) if direct is None else direct
     xyz = m.x @ m.a.T
     u = m.u.copy()
     # Fix only translations allowed by the point group, at a heavy site if possible.

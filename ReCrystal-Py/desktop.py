@@ -20,7 +20,7 @@ class App:
         root.title("ReCrystal Py   •   Experimental")
         root.configure(bg="#eef2f5")
         root.protocol("WM_DELETE_WINDOW", self.close)
-        root.minsize(860, 555)
+        root.minsize(920, 625)
         header = tk.Frame(root, bg="#132f43", padx=23, pady=16)
         header.pack(fill="x")
         tk.Label(
@@ -42,6 +42,8 @@ class App:
             ("cif", "Structure • CIF", ""),
             ("hkl", "HKLF4 or embedded", ""),
             ("out", "Output folder", str(Path.home() / "ReCrystal-runs")),
+            ("method", "Density model", "hirshfeld"),
+            ("grid", "Hirshfeld grid", "2"),
             ("basis", "Basis", "sto-3g"),
             ("xc", "Functional", "pbe"),
             ("kmesh", "k points per axis", "1"),
@@ -53,28 +55,39 @@ class App:
         for i, (key, title, value) in enumerate(fields):
             tk.Label(
                 form, text=title, bg="white", fg="#163348", font=("Segoe UI", 10)
-            ).grid(row=i, column=0, sticky="w", pady=6, padx=(0, 9))
+            ).grid(row=i, column=0, sticky="w", pady=4, padx=(0, 9))
             v = self.v[key] = tk.StringVar(value=value)
+            if key in ("method", "grid"):
+                ttk.Combobox(
+                    form,
+                    textvariable=v,
+                    state="readonly",
+                    values=("hirshfeld", "multipole")
+                    if key == "method"
+                    else ("1", "2", "3", "4", "5"),
+                    width=19,
+                ).grid(row=i, column=1, sticky="ew")
+                continue
             ttk.Entry(form, textvariable=v, width=21).grid(row=i, column=1, sticky="ew")
             if i < 3:
                 ttk.Button(
                     form, text="…", width=3, command=lambda k=key: self.pick(k)
                 ).grid(row=i, column=2, padx=3)
         ttk.Button(form, text="Load synthetic H₂", command=self.demo).grid(
-            row=10, column=0, sticky="ew", pady=10
+            row=12, column=0, sticky="ew", pady=10
         )
         ttk.Button(
             form, text="Use embedded HKL", command=lambda: self.v["hkl"].set("")
-        ).grid(row=10, column=1, columnspan=2, sticky="ew")
+        ).grid(row=12, column=1, columnspan=2, sticky="ew")
         self.go = ttk.Button(form, text="Start refinement", command=self.start)
-        self.go.grid(row=11, column=0, columnspan=2, sticky="ew", pady=3)
+        self.go.grid(row=13, column=0, columnspan=2, sticky="ew", pady=3)
         self.cancel = ttk.Button(
             form,
             text="Stop after current stage",
             command=self.stop.set,
             state="disabled",
         )
-        self.cancel.grid(row=12, column=0, columnspan=2, sticky="ew")
+        self.cancel.grid(row=14, column=0, columnspan=2, sticky="ew")
         panel = tk.Frame(main, bg="#132f43", padx=14, pady=12)
         panel.pack(fill="both", expand=True)
         self.status = tk.StringVar(value="Ready")
@@ -85,8 +98,15 @@ class App:
             fg="#85e3cd",
             font=("Segoe UI", 12, "bold"),
         ).pack(anchor="w")
+        from viewer import Viewer
+
+        tabs = ttk.Notebook(panel)
+        tabs.pack(fill="both", expand=True, pady=8)
+        display = tk.Frame(tabs, bg="#132f43")
+        self.viewer = Viewer(display)
+        tabs.add(display, text="  Structure  ")
         self.log = tk.Text(
-            panel,
+            tabs,
             bg="#132f43",
             fg="#eef6fc",
             font=("Consolas", 10),
@@ -96,11 +116,27 @@ class App:
             relief="flat",
             state="disabled",
         )
-        self.log.pack(fill="both", expand=True, pady=8)
+        tabs.add(self.log, text="  Calculation log  ")
+        self.tabs = tabs
+        tabs.select(self.log)
+        self.v["cif"].trace_add("write", self.preview)
+        self.v["method"].trace_add("write", self.density_changed)
         self.write(
             "Load synthetic H₂ to try the workflow.\n\nFor measured data use a SHELXL CIF with embedded reflections or select a separate HKLF4 file.\n\nThe defaults are for the demo. Check basis, integration grid and k sampling before research use."
         )
         self.root.after(150, self.poll)
+
+    def density_changed(self, *args):
+        self.write("Density model  •  " + self.v["method"].get())
+
+    def preview(self, *args):
+        self.root.after_idle(self.load_preview)
+
+    def load_preview(self):
+        path = Path(self.v["cif"].get())
+        if path.is_file():
+            self.viewer.load(path)
+            self.tabs.select(0)
 
     def write(self, line):
         self.log.config(state="normal")
@@ -138,6 +174,7 @@ class App:
         if not args["out"] or not Path(args["cif"]).is_file():
             messagebox.showerror("Inputs", "Select a CIF and output location.")
             return
+        self.tabs.select(self.log)
         self.running = True
         self.go.configure(state="disabled")
         self.cancel.configure(state="normal")
@@ -153,10 +190,14 @@ class App:
         try:
             from workflow import run
 
-            for key in ("cycles", "threads", "level", "kmesh"):
+            for key in ("grid", "cycles", "threads", "level", "kmesh"):
                 args[key] = int(args[key])
             args["dmin"] = float(args["dmin"])
             history = run(**args, stop=self.stop, log=self.bus.put)
+            self.bus.put(
+                args["out"]
+                / ("refined.cif" if history[-1]["converged"] else "unconverged.cif")
+            )
             result = "Converged" if history[-1]["converged"] else "Cycle limit"
         except InterruptedError:
             result = "Stopped"
@@ -168,7 +209,9 @@ class App:
     def poll(self):
         while not self.bus.empty():
             value = self.bus.get()
-            if isinstance(value, tuple):
+            if isinstance(value, Path):
+                self.viewer.load(value)
+            elif isinstance(value, tuple):
                 self.status.set(value[0])
                 self.running = False
                 self.go.config(state="normal")

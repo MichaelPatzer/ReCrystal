@@ -39,3 +39,30 @@ jobs:
             ReCrystal-Py/requirements.txt
             ReCrystal-Py/README.md
             LICENSE
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: --target vendor --no-compile -r requirements.txt
+          if ($LASTEXITCODE) { exit 1 }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp setup.iss
+      - name: Install and verify private runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dest = "$env:RUNNER_TEMP\ReCrystal Py"
+          $p = Start-Process .\dist\ReCrystal-Py-Setup-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`"" -Wait -PassThru
+          if ($p.ExitCode) { exit 1 }
+          Set-Location $dest
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          & .\runtime\python.exe -EsB -m unittest -v test_engine.Engine.test_desktop
+          if ($LASTEXITCODE) { exit 1 }
+          & .\runtime\python.exe -EsB run.py --method hirshfeld
+          if ($LASTEXITCODE) { exit 1 }
+          Get-FileHash .\runtime\python.exe
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: ReCrystal-Py-Windows-x64
+          path: ReCrystal-Py/dist/*.exe
+          if-no-files-found: error

@@ -27,6 +27,8 @@ def run(
     threads=2,
     log=print,
     stop=None,
+    method="multipole",
+    grid=2,
 ):
     if (
         min(kmesh, cycles, threads) < 1
@@ -37,6 +39,8 @@ def run(
         raise ValueError(
             "Check k grid, cycle count, threads, DFT grid level and resolution."
         )
+    if method not in ("hirshfeld", "multipole") or grid not in range(1, 6):
+        raise ValueError("Check density model and partition grid (1–5).")
     model = read_model(cif)
     h, y, sd = observations(cif, hkl)
     ref = gemmi.make_miller_array(model.cell, model.group, dmin)
@@ -49,6 +53,8 @@ def run(
         "cif": str(cif),
         "hkl": str(hkl or "embedded"),
         "basis": basis,
+        "method": method,
+        "grid": grid,
         "xc": xc,
         "kmesh": kmesh,
         "level": level,
@@ -76,25 +82,58 @@ def run(
             report(f"Cycle {cycle} | {basis} / {xc}")
             x0 = model.x.copy()
             write_cif(model, folder / "start.cif")
+            state = {} if method == "hirshfeld" else None
+            report(method)
             f, e, n = static_factors(
-                model, ref, basis, xc, kmesh, level, threads, report
+                model, ref, basis, xc, kmesh, level, threads, report, state=state
             )
-            params, pred, error = fit(model, ref, f)
+            direct = None
+            if state is not None:
+                from stockholder import partition
+
+                factors, full, pop = partition(
+                    **state,
+                    m=model,
+                    h=np.vstack([ref, h]),
+                    basis=basis,
+                    grid=grid,
+                    log=report,
+                )
+                state.clear()
+                pred = full[: len(ref)]
+                error = float(np.linalg.norm(pred - f) / max(np.linalg.norm(f), 1e-12))
+                direct = factors[:, :, len(ref) :]
+                params = None
+                np.savez_compressed(
+                    folder / "hirshfeld.npz",
+                    labels=model.labels,
+                    populations=pop,
+                    hkl=h,
+                    ops=model.ops,
+                    factors=direct,
+                )
+                if not np.isfinite(error) or error > 0.005:
+                    raise ValueError(
+                        f"Static reconstruction error {error:.5g}. Increase partition grid."
+                    )
+            else:
+                params, pred, error = fit(model, ref, f)
             np.savetxt(
                 folder / "theory.txt",
                 np.column_stack([ref, f.real, f.imag, pred.real, pred.imag]),
                 header="h k l A_SCF B_SCF A_model B_model",
             )
-            (folder / "multipoles.json").write_text(
-                json.dumps(
-                    {label: p.tolist() for label, p in zip(model.labels, params)},
-                    indent=2,
+            if params is not None:
+                (folder / "multipoles.json").write_text(
+                    json.dumps(
+                        {label: p.tolist() for label, p in zip(model.labels, params)},
+                        indent=2,
+                    )
                 )
-            )
             report(f"Static complex relative misfit: {error:.6f}")
             if stop and stop.is_set():
                 raise InterruptedError("Stopped before fitting observations.")
-            calc, scale, r1 = refine(model, h, y, sd, params, report)
+            calc, scale, r1 = refine(model, h, y, sd, params, report, direct=direct)
             model.expanded()
             dist = np.linalg.norm((model.x - x0) @ model.a.T, axis=1)
             phi = float(np.linalg.norm(dist) / len(dist))
