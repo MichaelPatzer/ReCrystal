@@ -33,7 +33,7 @@ def components(model, h):
 
 
 def basis_terms(m, h):
-    q, shift = components(m, h)
+    q, _ = components(m, h)
     radii = np.sum(q[0] ** 2, axis=1) / 4
     reference = {}
     for sym in set(m.symbols):
@@ -159,7 +159,7 @@ def refine(m, h, obs, sigma, params, log):
                 "Insufficient experimental reflections for the selected ADPs."
             )
 
-        def unpack(v):
+        def unpack(v, xyz=xyz, u=u, mapping=mapping):
             r, t = xyz.copy(), u.copy()
             for i, dirs, first, iso in mapping:
                 k = first + dirs.shape[1]
@@ -176,8 +176,35 @@ def refine(m, h, obs, sigma, params, log):
             f = amplitudes(q, shift, atom_f, *unpack(v))
             return (np.exp(v[0]) * np.abs(f) ** 2 - obs) / sigma
 
+        def jacobian(v, mapping=mapping):
+            # dI = 2 scale Re(conj(F) dF). The independent ADP coordinates
+            # are entries of the lower triangular factor L with U = L L^T.
+            r, t = unpack(v)
+            full = amplitudes(q, shift, atom_f, r, t)
+            scale = np.exp(v[0])
+            jac = np.empty((len(h), len(v)))
+            jac[:, 0] = scale * abs(full) ** 2 / sigma
+            common = 2 * scale * full.conj() / sigma
+            for i, dirs, first, iso in mapping:
+                k = first + dirs.shape[1]
+                dw = np.exp(-2 * np.pi**2 * np.einsum("ghi,ij,ghj->gh", q, t[i], q))
+                weighted = common * atom_f[i] * phase(q, shift, r[i]) * dw
+                jac[:, first:k] = (
+                    -2 * np.pi * np.einsum("gh,ghi->hi", weighted.imag, q) @ dirs
+                )
+                if iso:
+                    jac[:, k] = (
+                        -2 * np.pi**2 * np.einsum("gh,ghi,ghi->h", weighted.real, q, q)
+                    )
+                else:
+                    lower = np.zeros((3, 3))
+                    lower[np.tril_indices(3)] = v[k : k + 6]
+                    deriv = np.einsum("gh,ghi,ghj->hij", weighted.real, q, q @ lower)
+                    jac[:, k : k + 6] = -4 * np.pi**2 * deriv[:, *np.tril_indices(3)]
+            return jac
+
         result = least_squares(
-            objective, start, bounds=(lo, hi), max_nfev=80, x_scale="jac"
+            objective, start, jac=jacobian, bounds=(lo, hi), max_nfev=80, x_scale="jac"
         )
         if not result.success:
             raise RuntimeError("Least squares failed: " + result.message)

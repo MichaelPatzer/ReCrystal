@@ -137,7 +137,14 @@ def write_cif(m, path):
     doc = gemmi.cif.Document()
     block = doc.add_new_block("ReCrystal_Py_experimental")
     for tag, v in zip(
-        ["length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma"],
+        [
+            "length_a",
+            "length_b",
+            "length_c",
+            "angle_alpha",
+            "angle_beta",
+            "angle_gamma",
+        ],
         m.cell.parameters,
     ):
         block.set_pair("_cell_" + tag, str(v))
@@ -147,7 +154,16 @@ def write_cif(m, path):
         sym.add_row([gemmi.cif.quote(op.triplet())])
     loop = block.init_loop(
         "_atom_site_",
-        ["label", "type_symbol", "fract_x", "fract_y", "fract_z", "occupancy", "U_iso_or_equiv", "adp_type"],
+        [
+            "label",
+            "type_symbol",
+            "fract_x",
+            "fract_y",
+            "fract_z",
+            "occupancy",
+            "U_iso_or_equiv",
+            "adp_type",
+        ],
     )
     for name, sym, x, u in zip(m.labels, m.symbols, m.x, m.u):
         loop.add_row(

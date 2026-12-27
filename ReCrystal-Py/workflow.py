@@ -45,18 +45,18 @@ def run(
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
     history = []
-    options = dict(
-        cif=str(cif),
-        hkl=str(hkl or "embedded"),
-        basis=basis,
-        xc=xc,
-        kmesh=kmesh,
-        level=level,
-        cycles=cycles,
-        dmin=dmin,
-        threads=threads,
-        pyscf=__import__("pyscf").__version__,
-    )
+    options = {
+        "cif": str(cif),
+        "hkl": str(hkl or "embedded"),
+        "basis": basis,
+        "xc": xc,
+        "kmesh": kmesh,
+        "level": level,
+        "cycles": cycles,
+        "dmin": dmin,
+        "threads": threads,
+        "pyscf": __import__("pyscf").__version__,
+    }
     (out / "settings.json").write_text(json.dumps(options, indent=2))
 
     def report(line):
@@ -105,17 +105,17 @@ def run(
             )
             write_cif(model, folder / "model.cif")
             converged = cycle >= 2 and phi < 1e-4
-            row = dict(
-                cycle=cycle,
-                energy_Eh=e,
-                F000=n,
-                static_relative_error=error,
-                scale=scale,
-                R1=r1,
-                phi_A=phi,
-                max_shift_A=float(max(dist)),
-                converged=converged,
-            )
+            row = {
+                "cycle": cycle,
+                "energy_Eh": e,
+                "F000": n,
+                "static_relative_error": error,
+                "scale": scale,
+                "R1": r1,
+                "phi_A": phi,
+                "max_shift_A": float(max(dist)),
+                "converged": converged,
+            }
             history.append(row)
             (out / "history.json").write_text(
                 json.dumps(history, indent=2, allow_nan=False)

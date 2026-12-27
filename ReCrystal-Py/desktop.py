@@ -118,17 +118,17 @@ class App:
                 self.v["hkl"].set("")
 
     def demo(self):
-        for k, v in dict(
-            cif=ROOT / "demo.cif",
-            hkl=ROOT / "demo.hkl",
-            basis="sto-3g",
-            xc="pbe",
-            kmesh=1,
-            level=0,
-            cycles=8,
-            dmin=0.8,
-            threads=2,
-        ).items():
+        for k, v in {
+            "cif": ROOT / "demo.cif",
+            "hkl": ROOT / "demo.hkl",
+            "basis": "sto-3g",
+            "xc": "pbe",
+            "kmesh": 1,
+            "level": 0,
+            "cycles": 8,
+            "dmin": 0.8,
+            "threads": 2,
+        }.items():
             self.v[k].set(str(v))
 
     def start(self):
@@ -160,7 +160,7 @@ class App:
             result = "Converged" if history[-1]["converged"] else "Cycle limit"
         except InterruptedError:
             result = "Stopped"
-        except Exception:
+        except Exception:  # noqa: BLE001 - send worker errors to the GUI
             self.bus.put(traceback.format_exc())
             result = "Failed"
         self.bus.put((result,))

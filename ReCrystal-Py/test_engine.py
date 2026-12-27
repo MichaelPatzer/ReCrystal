@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -19,7 +20,11 @@ class Engine(unittest.TestCase):
 
     def test_self_consistency(self):
         out = self.path / "demo"
-        result = run(ROOT / "demo.cif", ROOT / "demo.hkl", out)
+        with (
+            patch("subprocess.Popen", side_effect=AssertionError("External process")),
+            patch("os.system", side_effect=AssertionError("Shell call")),
+        ):
+            result = run(ROOT / "demo.cif", ROOT / "demo.hkl", out)
         self.assertTrue(result[-1]["converged"])
         self.assertLess(result[-1]["R1"], 0.002)
         self.assertAlmostEqual(result[-1]["F000"], 2.0, places=5)
