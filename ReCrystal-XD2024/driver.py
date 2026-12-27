@@ -99,7 +99,7 @@ print('')
 
 #################################### ATOM LIST OF PSE ##################################
 
-atom_list = ['H','He','Li','Be','B','C','N','O','F','Ne','Na','Mg','Al','Ki','P','S','Cl','Ar', \
+atom_list = ['H','He','Li','Be','B','C','N','O','F','Ne','Na','Mg','Al','Si','P','S','Cl','Ar', \
 'K','Ca','Sc','Ti','V','Cr','Mn','Fe','Co','Ni','Cu','Zn','Ga','Ge','As','Se','Br','Kr']
 
 ################################## END ATOM LIST OF PSE ################################
@@ -300,7 +300,7 @@ for k in range(1,len(tmp)):
          for b in range(1,int(atom)+1):
              z = tmp[k + b].split()
              for y in range(0,35):
-                 if str(z[1]) in atom_list[y]:
+                 if str(z[1]) == atom_list[y]:
                      p = y + 1
                      f.write(str(p) + '  ')
                      break
@@ -1598,7 +1598,7 @@ while ref < Cycles:
             new = tmp[i].split()
             two = new[0].split('(')
             for j in range(0,35):
-                if two[0] in atom_list[j]:
+                if two[0].lower() == atom_list[j].lower():
                     g = j + 1
                     f.write(str(g))
                     f.write('  '+ new[12] + '  ' + new[13] + '  ' + new[14])

@@ -33,6 +33,21 @@ class Launcher(unittest.TestCase):
         with self.assertRaises(ValueError):
             run.start(run.SAMPLE, out, self.options, self.paths, "off", True)
 
+    def test_element_numbers(self):
+        # Synthetic symbol substitutions exercise only the initial d12 writer.
+        cif = self.work / "symbols.cif"
+        cif.write_text(
+            run.SAMPLE.read_text()
+            .replace("O001 O ", "O001 Si ")
+            .replace("O002 O ", "O002 K ")
+        )
+        folder = self.work / "symbols"
+        process = run.start(cif, folder, self.options, self.paths, "on", True)
+        self.assertEqual(process.wait(timeout=20), 0)
+        lines = (folder / "crystal.d12").read_text().splitlines()
+        self.assertTrue(lines[6].startswith("14  0.248250   "))
+        self.assertTrue(lines[7].startswith("19  0.572750   "))
+
     def test_missing_tools(self):
         with self.assertRaisesRegex(ValueError, "xdlsm"):
             run.start(
