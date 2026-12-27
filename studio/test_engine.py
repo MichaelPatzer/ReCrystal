@@ -44,7 +44,7 @@ class Engine(unittest.TestCase):
         self.assertTrue((out / "unconverged.cif").exists())
 
     def test_serine(self):
-        source = ROOT.parent / "Example/Serin/Serin.cif"
+        source = ROOT.parent / "tests/data/Serin.cif"
         if not source.exists():
             self.skipTest("Repository fixture unavailable")
         model = read_model(source)

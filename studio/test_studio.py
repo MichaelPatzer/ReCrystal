@@ -36,7 +36,7 @@ class Studio(unittest.TestCase):
         )
 
     def test_screw_symmetry(self):
-        src = ROOT.parent / "Example/Serin/Serin.cif"
+        src = ROOT.parent / "tests/data/Serin.cif"
         if not src.is_file():
             self.skipTest("Serine fixture unavailable")
         m = read_model(src)

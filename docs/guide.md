@@ -1,15 +1,12 @@
-# ReCrystal Studio
+# ReCrystal Studio user guide
 
-Local Python workflow for periodic multipole refinement.
-This research branch is separate from the published ReCrystal driver.
-It does not call CRYSTAL, SHELXL, XD or any external calculation program.
-The Python wheels include native numerical libraries.
+Run the commands below from the `studio/` directory. The application uses Python packages with native numerical libraries and runs calculations in the same process.
 
 ## Windows x64 installer
 
 Download the Windows x64 artifact from a successful GitHub Actions build. Extract and run ReCrystal-Studio-Setup-x64.exe. This unsigned research build installs for the current user, with desktop and Start menu shortcuts. Remove it through Windows Installed Apps. Your calculation folders remain separate.
 
-Open ReCrystal Studio, choose **Load synthetic H₂** and drag the cell to rotate it. Choose **hirshfeld** or **multipole**, then **Start refinement**. The structure tab shows the last completed model. Review the log and output folder before interpreting it. The demo observations were generated with the multipole model, so the two methods should yield different residuals.
+Open ReCrystal Studio, choose **Load synthetic H₂** and drag the cell to rotate it. Choose **hirshfeld**, **hirshfeld-i** or **multipole**, then **Start refinement**. The structure tab shows the last completed model. Review the log and output folder before interpreting it. The demo observations were generated with the multipole model, so the two methods should yield different residuals.
 
 ## Structure, corrections and maps
 
@@ -76,7 +73,7 @@ Omit --hkl for embedded observations. Running without arguments selects the synt
 - Periodic closed-shell RKS or KRKS with density fitting. The k mesh value sets each of the three dimensions. Increase basis quality, integration level and sampling independently to check convergence.
 - Fourier transforms of AO products give complex static factors from the density matrix. F(000) checks electron count. The resolution cutoff applies to theoretical reflections.
 - A regularized fit uses a neutral IT92 reference and charge-conserving Slater-type deformations through order four (two for hydrogen). Review the relative complex residual in each cycle.
-- The experimental objective is the sum of squared intensity differences weighted by inverse variance. Atomic form factors stay fixed within each experimental fit. The stages refine non-H atoms, then include H with isotropic and finally anisotropic displacement parameters. The solver uses analytical derivatives and a positive-definite tensor parameterization.
+- The experimental objective is the sum of squared intensity differences weighted by inverse variance by default. Atomic form factors stay fixed within each experimental fit. The stages refine non-H atoms, then include H with isotropic and finally anisotropic displacement parameters. The solver uses analytical derivatives and a positive-definite tensor parameterization.
 - From the second cycle onward, convergence requires the Euclidean norm of all Cartesian site shifts divided by the number of independent sites to fall below 0.0001 Å. Also inspect the largest individual shift.
 
 ## Inspecting a result

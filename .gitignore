@@ -1,14 +1,6 @@
-/my-paths.ini
-/serin-preview/
+/.venv/
 __pycache__/
-*.pyc
+run-*/
 
-# Local output from the CLI and timestamped desktop runs
-/*-run/
-/*-????????-??????-??????/
-/preview-*/
-/check-serine/
-/serine-01/
-/runs/
-.venv/
-.ruff_cache/
+studio/vendor/
+studio/dist/

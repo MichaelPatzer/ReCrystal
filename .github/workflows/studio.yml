@@ -1,10 +1,13 @@
 name: ReCrystal Studio on Windows and Linux
 on:
   push:
-    branches: [research/python-periodic]
+    branches: [main, research/python-periodic]
     paths:
-      - ReCrystal-Py/**
-      - .github/workflows/python-periodic.yml
+      - studio/**
+      - .github/workflows/studio.yml
+      - tests/**
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -17,7 +20,7 @@ jobs:
     timeout-minutes: 12
     defaults:
       run:
-        working-directory: ReCrystal-Py
+        working-directory: studio
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,10 +37,13 @@ jobs:
         with:
           name: ReCrystal-Studio-Source
           path: |
-            ReCrystal-Py/*.py
-            ReCrystal-Py/demo.*
-            ReCrystal-Py/requirements.txt
-            ReCrystal-Py/README.md
+            studio/*.py
+            studio/demo.*
+            studio/requirements.txt
+            README.md
+            docs/guide.md
+            studio/setup.iss
+            tests/data/Serin.cif
             LICENSE
       - name: Build Windows installer
         if: runner.os == 'Windows'
@@ -66,5 +72,5 @@ jobs:
         if: runner.os == 'Windows'
         with:
           name: ReCrystal-Studio-Windows-x64
-          path: ReCrystal-Py/dist/*.exe
+          path: studio/dist/*.exe
           if-no-files-found: error

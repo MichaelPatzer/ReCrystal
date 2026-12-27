@@ -23,7 +23,8 @@ Source: "{#Runtime}\Lib\*"; DestDir: "{app}\runtime\Lib"; Excludes: "__pycache__
 Source: "vendor\*"; DestDir: "{app}\runtime\Lib\site-packages"; Excludes: "__pycache__,*.pyc"; Flags: recursesubdirs
 Source: "*.py"; DestDir: "{app}"
 Source: "demo.*"; DestDir: "{app}"
-Source: "README.md"; DestDir: "{app}"
+Source: "..\README.md"; DestDir: "{app}"
+Source: "..\docs\guide.md"; DestDir: "{app}\docs"
 Source: "..\LICENSE"; DestDir: "{app}"
 [Icons]
 Name: "{autoprograms}\ReCrystal Studio"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-EsB ""{app}\desktop.py"""; WorkingDir: "{app}"
