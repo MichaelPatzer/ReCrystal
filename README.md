@@ -1,13 +1,25 @@
 # ReCrystal
 
-Periodic quantum crystallographic refinement with CRYSTAL and XD  
-Michael Patzer · [IUCrJ 12, 322–333 (2025)](https://journals.iucr.org/m/issues/2025/03/00/fc5082/index.html) · [Dissertation](https://doi.org/10.25926/BUW/0-168)
+**How can the crystal environment be included when refining hydrogen positions from X-ray diffraction data?** ReCrystal uses the electron density of the periodic crystal to derive the multipole parameters used in the experimental refinement. The model is recalculated as the geometry changes.
 
-ReCrystal derives multipole parameters from periodic electronic structure
-calculations and uses them to refine atomic coordinates and displacement
-parameters against experimental single-crystal X-ray data.
+[Read the IUCrJ paper](https://doi.org/10.1107/S2052252525002040) · [Original software](ReCrystal08/) · [Revised XD2024 launcher](ReCrystal-XD2024/) · [Example data](Example/) · [Download ZIP](https://github.com/MichaelPatzer/ReCrystal/archive/refs/heads/main.zip)
 
-[Download ZIP](https://github.com/MichaelPatzer/ReCrystal/archive/refs/heads/main.zip) · [Setup and troubleshooting](ReCrystal-XD2024/README.md) · [Original software](ReCrystal08/) · [Example data](Example/)
+## The idea behind the IUCrJ study
+
+Hydrogen scatters X-rays weakly, and bonding redistributes electron density around the nucleus. The study investigated whether a periodic description of this density could improve the determination of hydrogen positions, especially in intermolecular hydrogen bonds. It compared X-ray refinements of **D/L-serine and xylitol** with neutron diffraction reference structures.
+
+### One refinement cycle
+
+1. **Calculate the crystal density.** CRYSTAL17 uses the current geometry and periodic boundary conditions to calculate theoretical structure factors.
+2. **Fit theoretical multipoles.** XD represents the calculated density with a Hansen–Coppens multipole model.
+3. **Refine the experimental structure.** Keep the theoretical multipole parameters fixed while refining coordinates and displacement parameters against measured X-ray diffraction data.
+4. **Update the geometry.** Repeat the periodic calculation and refinement until the coordinate shifts satisfy the convergence criterion.
+
+### Citation
+
+Michael Patzer and Christian W. Lehmann (2025). [Solid-state calculations for iterative refinement in quantum crystallography using the multipole model](https://doi.org/10.1107/S2052252525002040). *IUCrJ* **12**, 322–333.
+
+[Dissertation](https://doi.org/10.25926/BUW/0-168) · [Setup and troubleshooting](ReCrystal-XD2024/README.md)
 
 ## Start here
 
@@ -47,5 +59,3 @@ preserves the historical layout. The revised XD2024 tests compare 52 file
 handoffs over two replayed serine cycles with the original byte fingerprints.
 Live numerical comparisons require the same external software and settings.
 
-Please cite the [ReCrystal article](https://journals.iucr.org/m/issues/2025/03/00/fc5082/index.html)
-when using the method.
