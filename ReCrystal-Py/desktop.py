@@ -1,12 +1,20 @@
 """ReCrystal Py desktop. The worker is an in-process Python thread."""
 
+import os
 import queue
+import sys
 import threading
 import tkinter as tk
 import traceback
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+
+# Windows pythonw has no console. PySCF expects writable streams.
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - process lifetime stream
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")  # noqa: SIM115 - process lifetime stream
 
 ROOT = Path(__file__).resolve().parent
 
@@ -157,6 +165,7 @@ class App:
         for k, v in {
             "cif": ROOT / "demo.cif",
             "hkl": ROOT / "demo.hkl",
+            "grid": "2",
             "basis": "sto-3g",
             "xc": "pbe",
             "kmesh": 1,

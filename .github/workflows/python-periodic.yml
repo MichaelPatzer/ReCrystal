@@ -59,7 +59,9 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           & .\runtime\python.exe -EsB run.py --method hirshfeld
           if ($LASTEXITCODE) { exit 1 }
-          Get-FileHash .\runtime\python.exe
+          $gui = Start-Process .\runtime\pythonw.exe -ArgumentList "-EsB check_gui.py" -Wait -PassThru
+          if (Test-Path gui-test.log) { Get-Content gui-test.log }
+          if ($gui.ExitCode -or !(Test-Path gui-test.log)) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
