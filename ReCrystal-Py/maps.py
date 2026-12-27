@@ -12,8 +12,15 @@ def difference(m, h, fo, fc, path):
     )
     indices = np.rint(h @ m.ops[:, :3, :3]).astype(int).reshape(-1, 3)
     values = (coeff * np.exp(-2j * np.pi * (m.ops[:, :3, 3] @ h.T))).ravel()
+    # Keep screw/glide translations and equivalent axes on exact voxel indices.
+    factors = np.array(m.group.operations().find_grid_factors())
+    size = np.maximum(32, 4 * abs(indices).max(axis=0) + 1)
+    for rot in m.ops[:, :3, :3]:
+        for i, j in zip(*np.nonzero(rot)):
+            size[i] = size[j] = max(size[i], size[j])
+            factors[i] = factors[j] = np.lcm(factors[i], factors[j])
     shape = tuple(
-        next_fast_len(int(max(32, 4 * i + 1))) for i in abs(indices).max(axis=0)
+        int(k) * next_fast_len(int((n + k - 1) // k)) for k, n in zip(factors, size)
     )
     if np.prod(shape) > 16000000:
         raise ValueError("Difference map exceeds memory limit. Disable maps.")

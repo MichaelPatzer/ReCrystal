@@ -35,6 +35,25 @@ class Studio(unittest.TestCase):
             gemmi.read_ccp4_map(str(path)).grid.get_value(0, 0, 0), high
         )
 
+    def test_screw_symmetry(self):
+        src = ROOT.parent / "Example/Serin/Serin.cif"
+        if not src.is_file():
+            self.skipTest("Serine fixture unavailable")
+        m = read_model(src)
+        path = self.root / "serine.ccp4"
+        difference(
+            m, np.array([[1, 1, 26]]), np.array([2.0]), np.array([1.0 + 0j]), path
+        )
+        grid = np.array(gemmi.read_ccp4_map(str(path)).grid)
+        a, b, c = grid.shape
+        self.assertEqual((b % 2, c % 2), (0, 0))
+        mate = np.roll(
+            grid.take(-np.arange(a) % a, axis=0).take(-np.arange(c) % c, axis=2),
+            (b // 2, c // 2),
+            axis=(1, 2),
+        )
+        np.testing.assert_allclose(grid, mate, atol=1.0e-7)
+
     def test_measure(self):
         self.assertEqual(measurement([[0, 0, 0], [1, 0, 0], [1, 1, 0]]), "90.00°")
         self.assertEqual(measurement([[0, 0, 0], [1, 0, 0]]), "1.0000 Å")

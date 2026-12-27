@@ -1,5 +1,6 @@
 """ReCrystal Studio desktop. The worker is an in-process Python thread."""
 
+import json
 import os
 import queue
 import sys
@@ -178,6 +179,17 @@ class App:
         page = ttk.Frame(tabs)
         self.mapview = MapView(page)
         tabs.add(page, text="  Difference density  ")
+        results = ttk.Frame(tabs)
+        tabs.add(results, text="  Results  ")
+        self.summary = tk.StringVar(value="No completed run")
+        ttk.Label(results, textvariable=self.summary, wraplength=460).pack(
+            anchor="w", padx=10, pady=8
+        )
+        self.table = ttk.Treeview(results, show="headings", height=10)
+        scrollbar = ttk.Scrollbar(results, command=self.table.yview)
+        scrollbar.pack(side="right", fill="y")
+        self.table.config(yscrollcommand=scrollbar.set)
+        self.table.pack(fill="both", expand=True)
         self.log = tk.Text(
             tabs,
             bg="#132f43",
@@ -198,6 +210,41 @@ class App:
             "Load synthetic H₂ to try the workflow.\n\nFor measured data use a SHELXL CIF with embedded reflections or select a separate HKLF4 file.\n\nThe defaults are for the demo. Check basis, integration grid and k sampling before research use."
         )
         self.root.after(150, self.poll)
+
+    def results(self, path, ensemble=False):
+        self.table.delete(*self.table.get_children())
+        if ensemble:
+            columns = ("Step", "R1 (%)", "Neff", "Scale")
+            rows = []
+            with (path / "history.txt").open() as stream:
+                next(stream)
+                for line in stream:
+                    i, r, n, k = map(float, line.split())
+                    last = (int(i), f"{100 * r:.5f}", f"{n:.2f}", f"{k:.5g}")
+                    if i % 100 == 0:
+                        rows.append(last)
+                if rows[-1] != last:
+                    rows.append(last)
+        else:
+            columns = ("Cycle", "R1 (%)", "φ (Å)", "Max Δ (Å)", "EXTI")
+            rows = [
+                (
+                    v["cycle"],
+                    f"{100 * v['R1']:.5f}",
+                    f"{v['phi_A']:.6f}",
+                    f"{v['max_shift_A']:.6f}",
+                    "—" if v["EXTI"] is None else f"{v['EXTI']:.5g}",
+                )
+                for v in json.loads((path / "history.json").read_text())
+            ]
+        self.summary.set(str(path))
+        self.table.config(columns=columns)
+        for key in columns:
+            self.table.heading(key, text=key)
+            self.table.column(key, width=92, anchor="center")
+        for row in rows:
+            self.table.insert("", "end", values=row)
+        self.table.yview_moveto(1)
 
     def open_map(self):
         path = filedialog.askopenfilename(filetypes=[("CCP4", "*.ccp4 *.map")])
@@ -292,6 +339,7 @@ class App:
                 for key in ("eta", "reg"):
                     args[key] = float(args[key])
                 done = reweight(**args, stop=self.stop, log=self.bus.put)
+                self.bus.put(args["out"])
                 self.bus.put(("Ensemble converged" if done else "Ensemble step limit",))
                 return
             if args["wavelength"] is not None:
@@ -315,9 +363,21 @@ class App:
         self.bus.put((result,))
 
     def poll(self):
+        try:
+            self.consume()
+        except (RuntimeError, ValueError, OSError, tk.TclError) as exc:
+            self.write(f"Display error: {exc}")
+        finally:
+            self.root.after(150, self.poll)
+
+    def consume(self):
         while not self.bus.empty():
             value = self.bus.get()
-            if isinstance(value, Path):
+            if isinstance(value, Path) and value.is_dir():
+                self.results(value, True)
+                self.tabs.select(2)
+            elif isinstance(value, Path):
+                self.results(value.parent)
                 self.viewer.load(value)
                 self.tabs.select(0)
                 maps = sorted(value.parent.glob("cycle-*/difference.ccp4"))
@@ -334,7 +394,6 @@ class App:
                 self.cancel.config(state="disabled")
             else:
                 self.write(value)
-        self.root.after(150, self.poll)
 
     def close(self):
         if self.running:

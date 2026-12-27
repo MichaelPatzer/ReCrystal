@@ -48,6 +48,13 @@ def run(
         raise ValueError("Check density model and partition grid (1–5).")
     model = read_model(cif)
     h, y, sd = observations(cif, hkl)
+    if wavelength is not None and not np.all(
+        (wavelength * np.linalg.norm(h @ model.b, axis=1) > 0)
+        & (wavelength * np.linalg.norm(h @ model.b, axis=1) < 2)
+    ):
+        raise ValueError(
+            "Check wavelength against measured resolution before enabling EXTI"
+        )
     ref = gemmi.make_miller_array(model.cell, model.group, dmin)
     if not len(ref):
         raise ValueError("No theoretical reflections at this resolution.")
